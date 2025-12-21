@@ -2,25 +2,20 @@ from __future__ import annotations
 
 import urllib.parse
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
+from typing import cast
 from zoneinfo import ZoneInfo
 
-from core.weather.open_meteo import GEOCODE_URL, _http_json, geocode, now_in_timezone
-from schemas.weather import WeatherCurrent, WeatherDailyResult, WeatherNowResult
+from core.common.config import Settings
+from core.common.http import http_json
+from core.weather.open_meteo import geocode
+from core.weather.open_meteo import GEOCODE_URL
+from core.weather.open_meteo import now_in_timezone
+from schemas.output.weather import WeatherCurrent
+from schemas.output.weather import WeatherDailyResult
+from schemas.output.weather import WeatherNowResult
 
-WEATHER_NOW_URL = (
-    'https://api.open-meteo.com/v1/forecast?'
-    'latitude={lat}&longitude={lon}&'
-    'current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&'
-    'timezone=auto'
-)
-
-WEATHER_DAILY_URL = (
-    'https://api.open-meteo.com/v1/forecast?'
-    'latitude={lat}&longitude={lon}&'
-    'daily=temperature_2m_max,temperature_2m_min,precipitation_sum&'
-    'timezone=auto&forecast_days={days}'
-)
+S = Settings()
 
 
 def _parse_local_step_time(
@@ -41,9 +36,15 @@ def weather_now(place: str) -> WeatherNowResult:
         raise ValueError(f'Place not found: {place}')
 
     geocode_url = GEOCODE_URL.format(q=urllib.parse.quote_plus(place or ''))
-    weather_url = WEATHER_NOW_URL.format(lat=loc['lat'], lon=loc['lon'])
+    weather_url = (
+        f"{S.open_meteo_forecast_base_url}"
+        f"latitude={loc['lat']}&longitude={loc['lon']}&"
+        'current=temperature_2m,relative_humidity_2m,apparent_temperature,'
+        'weather_code,wind_speed_10m&'
+        'timezone=auto'
+    )
 
-    data = _http_json(weather_url)
+    data = http_json(weather_url, service='open_meteo')
     if not data:
         raise ValueError('Weather API returned no data')
 
@@ -72,29 +73,49 @@ def weather_now(place: str) -> WeatherNowResult:
             'unix': int(now_local_dt.timestamp()),
         },
         'current': cast(WeatherCurrent | None, current_any),
-        'step_time_iso': step_dt.isoformat(timespec='minutes') if step_dt else None,
+        'step_time_iso': (
+            step_dt.isoformat(timespec='minutes')
+            if step_dt
+            else None
+        ),
         'freshness_seconds': freshness,
         'sources': [
-            {'title': 'Open-Meteo Geocoding API', 'url': geocode_url, 'type': 'web'},
+            {
+                'title': 'Open-Meteo Geocoding API',
+                'url': geocode_url,
+                'type': 'web',
+            },
             {
                 'title': 'Open-Meteo Forecast (current)',
                 'url': weather_url,
                 'type': 'web',
             },
-            {'title': 'Open-Meteo', 'url': 'https://open-meteo.com/', 'type': 'web'},
+            {
+                'title': 'Open-Meteo',
+                'url': S.open_meteo_home_url,
+                'type': 'web',
+            },
         ],
     }
 
 
-def weather_daily(place: str, days: int = 7) -> WeatherDailyResult:
+def weather_daily(
+    place: str,
+    days: int = S.weather_daily_default_days,
+) -> WeatherDailyResult:
     loc = geocode(place)
     if not loc:
         raise ValueError(f'Place not found: {place}')
 
     geocode_url = GEOCODE_URL.format(q=urllib.parse.quote_plus(place or ''))
-    daily_url = WEATHER_DAILY_URL.format(lat=loc['lat'], lon=loc['lon'], days=days)
+    daily_url = (
+        f"{S.open_meteo_forecast_base_url}"
+        f"latitude={loc['lat']}&longitude={loc['lon']}&"
+        'daily=temperature_2m_max,temperature_2m_min,precipitation_sum&'
+        f"timezone=auto&forecast_days={days}"
+    )
 
-    data = _http_json(daily_url)
+    data = http_json(daily_url, service='open_meteo')
     if not data:
         raise ValueError('Weather API returned no data')
 
@@ -105,9 +126,21 @@ def weather_daily(place: str, days: int = 7) -> WeatherDailyResult:
         'coords': {'lat': loc['lat'], 'lon': loc['lon']},
         'daily': cast(Any, daily_any),
         'sources': [
-            {'title': 'Open-Meteo Geocoding API', 'url': geocode_url, 'type': 'web'},
-            {'title': 'Open-Meteo Forecast (daily)', 'url': daily_url, 'type': 'web'},
-            {'title': 'Open-Meteo', 'url': 'https://open-meteo.com/', 'type': 'web'},
+            {
+                'title': 'Open-Meteo Geocoding API',
+                'url': geocode_url,
+                'type': 'web',
+            },
+            {
+                'title': 'Open-Meteo Forecast (daily)',
+                'url': daily_url,
+                'type': 'web',
+            },
+            {
+                'title': 'Open-Meteo',
+                'url': S.open_meteo_home_url,
+                'type': 'web',
+            },
         ],
     }
 

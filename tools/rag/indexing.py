@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from core.rag.user_isolated_rag import get_user_isolated_rag
-from schemas.rag import IndexSummary
+from schemas.output.rag import IndexSummary
 from tools.rag.file_resolver import resolve_file_names_to_paths
 from tools.rag.helpers import normalize_file_list
 
@@ -74,7 +74,8 @@ def ensure_user_documents_indexed(
         doc.get('doc_id') for doc in _rag.list_user_documents(user_id, chat_id)
     }
     logger.info(
-        f"[Auto-Index] Existing indexed docs for user {user_id}, chat {chat_id}: "
+        f'[Auto-Index] Existing indexed docs for user {user_id}, '
+        f'chat {chat_id}: '
         f"{existing_docs}",
     )
 
@@ -118,9 +119,9 @@ def ensure_user_documents_indexed(
     # Log indexing results
     if summary['added'] or summary['missing']:
         logger.info(
-            f"[Auto-Index] user={user_id} chat={chat_id} added={summary['added']} "
-            f"skipped={summary['skipped']} missing={len(summary['missing'])} "
-            f"resolved={len(name_to_path)}",
+            f"[Auto-Index] user={user_id} chat={chat_id} "
+            f"added={summary['added']} skipped={summary['skipped']} "
+            f"missing={len(summary['missing'])} resolved={len(name_to_path)}",
         )
         if summary['missing']:
             logger.warning(

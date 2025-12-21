@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from schemas.common import Coordinates, SourceInfo, TimestampInfo
+from schemas.output.common import Coordinates
+from schemas.output.common import SourceInfo
+from schemas.output.common import TimestampInfo
 
 
 class WeatherCurrent(TypedDict, total=False):
@@ -45,3 +47,11 @@ class WeatherDailyResult(TypedDict):
     coords: Coordinates
     daily: DailyForecast | None
     sources: list[SourceInfo]
+
+
+__all__ = [
+    'WeatherCurrent',
+    'WeatherNowResult',
+    'DailyForecast',
+    'WeatherDailyResult',
+]

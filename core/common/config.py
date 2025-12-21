@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field
 
 from core.common.env import load_env
 
@@ -48,7 +49,13 @@ def _env_json_dict(name: str, default: dict[str, object]) -> dict[str, object]:
     if not s:
         return dict(default)
     parsed = json.loads(s)
-    return parsed  # type: ignore[return-value]
+    if not isinstance(parsed, dict):
+        raise ValueError(f"{name} must be a JSON object")
+
+    out: dict[str, object] = {}
+    for k, v in parsed.items():
+        out[str(k)] = v
+    return out
 
 
 @dataclass(frozen=True)
@@ -68,6 +75,14 @@ class Settings:
             the web search component.
         web_max_results: Maximum number of results to request from the
             web search provider for a single query.
+
+        web_tool_max_results_default: Default max_results used by the MCP
+            web search tool.
+        web_fetch_max_length: Default max_length for fetch_url tool.
+        web_fetch_readable_max_length: Default max_length for
+            fetch_url_readable tool.
+        weather_daily_default_days: Default forecast days used by the
+            weather_daily tool.
 
         chunk_size: Size of text chunks (in characters/tokens depending on
             upstream processing) used when building or querying indices.
@@ -98,6 +113,8 @@ class Settings:
         respect_robots: Whether the fetcher should respect robots.txt.
         crawl_user_agent: User-agent string presented when crawling.
         http_timeout_s: Timeout (seconds) for generic HTTP fetches.
+        open_meteo_timeout_s: Timeout (seconds) for Open-Meteo requests.
+        stooq_timeout_s: Timeout (seconds) for Stooq requests.
         http_max_html: Maximum number of HTML bytes to accept before
             truncating or rejecting.
         cache_max_entries: Maximum number of entries held in the in-memory
@@ -121,6 +138,23 @@ class Settings:
     )
     web_max_results: int = field(
         default_factory=lambda: _env_int('MCP_WEB_MAX_RESULTS', 10),
+    )
+
+    # Tool-level defaults (keep tool UX stable)
+    web_tool_max_results_default: int = field(
+        default_factory=lambda: _env_int('MCP_WEB_TOOL_MAX_RESULTS', 5),
+    )
+    web_fetch_max_length: int = field(
+        default_factory=lambda: _env_int('MCP_WEB_FETCH_MAX_LENGTH', 10_000),
+    )
+    web_fetch_readable_max_length: int = field(
+        default_factory=lambda: _env_int(
+            'MCP_WEB_FETCH_READABLE_MAX_LENGTH',
+            20_000,
+        ),
+    )
+    weather_daily_default_days: int = field(
+        default_factory=lambda: _env_int('MCP_WEATHER_DAILY_DEFAULT_DAYS', 7),
     )
 
     # RAG (retrieval-augmented generation) defaults
@@ -205,6 +239,18 @@ class Settings:
     http_timeout_s: int = field(
         default_factory=lambda: _env_int('MCP_HTTP_TIMEOUT_S', 20),
     )
+    open_meteo_timeout_s: int = field(
+        default_factory=lambda: _env_int(
+            'MCP_OPEN_METEO_TIMEOUT_S',
+            _env_int('MCP_HTTP_TIMEOUT_S', 20),
+        ),
+    )
+    stooq_timeout_s: int = field(
+        default_factory=lambda: _env_int(
+            'MCP_STOOQ_TIMEOUT_S',
+            _env_int('MCP_HTTP_TIMEOUT_S', 20),
+        ),
+    )
     http_max_html: int = field(
         default_factory=lambda: _env_int('MCP_HTTP_MAX_HTML', 2_000_000),
     )
@@ -223,4 +269,37 @@ class Settings:
     # minimum main-content length for readability extraction
     readability_min_len: int = field(
         default_factory=lambda: _env_int('MCP_READABILITY_MIN_LEN', 400),
+    )
+
+    # External service endpoints
+    open_meteo_forecast_base_url: str = field(
+        default_factory=lambda: _env_str(
+            'MCP_OPEN_METEO_FORECAST_BASE_URL',
+            'https://api.open-meteo.com/v1/forecast?',
+        ),
+    )
+    open_meteo_geocode_url_template: str = field(
+        default_factory=lambda: _env_str(
+            'MCP_OPEN_METEO_GEOCODE_URL_TEMPLATE',
+            'https://geocoding-api.open-meteo.com/v1/search?'
+            'name={q}&count=1&language=en&format=json',
+        ),
+    )
+    open_meteo_home_url: str = field(
+        default_factory=lambda: _env_str(
+            'MCP_OPEN_METEO_HOME_URL',
+            'https://open-meteo.com/',
+        ),
+    )
+    stooq_csv_url_template: str = field(
+        default_factory=lambda: _env_str(
+            'MCP_STOOQ_CSV_URL_TEMPLATE',
+            'https://stooq.com/q/l/?s={sym}&f=sd2t2ohlcv&h&e=csv',
+        ),
+    )
+    stooq_home_url: str = field(
+        default_factory=lambda: _env_str(
+            'MCP_STOOQ_HOME_URL',
+            'https://stooq.com/',
+        ),
     )

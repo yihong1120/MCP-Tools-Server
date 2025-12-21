@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from schemas.common import SourceInfo
+from schemas.output.common import SourceInfo
 
 
 class StockQuoteRecord(TypedDict, total=False):
@@ -30,3 +30,10 @@ class StockQuotesResult(TypedDict):
     """Result structure for multiple stock quote queries."""
 
     quotes: list[StockQuoteResult]
+
+
+__all__ = [
+    'StockQuoteRecord',
+    'StockQuoteResult',
+    'StockQuotesResult',
+]

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TypedDict
 
-from schemas.common import Coordinates, SourceInfo, TimestampInfo
+from schemas.output.common import Coordinates
+from schemas.output.common import SourceInfo
+from schemas.output.common import TimestampInfo
 
 
 class LocalTimeResult(TypedDict):
@@ -21,3 +23,6 @@ class LocalTimeByPlaceResult(TypedDict):
     timezone: str
     now_local: TimestampInfo
     sources: list[SourceInfo]
+
+
+__all__ = ['LocalTimeResult', 'LocalTimeByPlaceResult']

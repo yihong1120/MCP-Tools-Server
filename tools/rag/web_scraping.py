@@ -3,12 +3,15 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
+from typing import cast
 
 from core.rag.user_isolated_rag import get_user_isolated_rag
-from core.web.fetcher import crawl_domain, fetch_html_readable
-from schemas.rag import AddCrawlResult, AddURLResult
-from tools.rag.documents import _to_status_info
-from tools.rag.user_context import effective_chat_id, effective_user_id
+from core.rag.user_isolated_rag import UserStatus
+from core.web.fetcher import crawl_domain
+from core.web.fetcher import fetch_html_readable
+from schemas.output.rag import AddCrawlResult
+from schemas.output.rag import AddURLResult
+from schemas.output.rag import StatusInfo
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +25,19 @@ class _RAGProxy:
 _rag = _RAGProxy()
 
 
+def _status_info(user_id: str, chat_id: str) -> StatusInfo:
+    raw = cast(UserStatus, _rag.get_status(user_id, chat_id))
+    return StatusInfo(
+        user_id=raw['user_id'],
+        document_count=raw['document_count'],
+        has_index=raw['has_index'],
+    )
+
+
 def add_url(
     url: str,
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> AddURLResult:
     """Add a URL to the user's index by extracting and indexing its content.
 
@@ -35,8 +47,8 @@ def add_url(
 
     Args:
         url: URL to fetch and index.
-        user_id: Optional user identifier.
-        chat_id: Optional chat identifier.
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         AddURLResult with success status, doc_id, source URL, user_id,
@@ -45,12 +57,9 @@ def add_url(
     Security:
         Enforces user isolation; requires valid user_id from context.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return AddURLResult(error='user_id required', added=False)
-    if not effective_cid:
+    if not chat_id:
         return AddURLResult(error='chat_id required', added=False)
 
     # Fetch webpage content using readability extraction
@@ -75,8 +84,8 @@ def add_url(
 
     # Add to user's index with metadata
     doc_id = _rag.add_user_document(
-        user_id=effective_uid,
-        chat_id=effective_cid,
+        user_id=user_id,
+        chat_id=chat_id,
         file_path=temp_path,
         metadata={
             'source_url': url,
@@ -91,17 +100,17 @@ def add_url(
         added=True,
         doc_id=doc_id,
         source=url,
-        user_id=effective_uid,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )
 
 
 def add_crawl(
     url: str,
+    user_id: str,
+    chat_id: str,
     max_pages: int = 5,
     same_domain_only: bool = True,
-    user_id: str | None = None,
-    chat_id: str | None = None,
 ) -> AddCrawlResult:
     """Crawl a website and add discovered pages to the user's index.
 
@@ -114,8 +123,8 @@ def add_crawl(
         max_pages: Maximum number of pages to crawl (default: 5).
         same_domain_only: If True, only crawl pages from the same domain
             (default: True).
-        user_id: Optional user identifier.
-        chat_id: Optional chat identifier.
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         AddCrawlResult with count of added documents, doc_ids list,
@@ -127,12 +136,9 @@ def add_crawl(
     Note:
         Pages without extractable content are skipped automatically.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return AddCrawlResult(error='user_id required', added_count=0)
-    if not effective_cid:
+    if not chat_id:
         return AddCrawlResult(error='chat_id required', added_count=0)
 
     # Crawl domain with readability extraction
@@ -167,8 +173,8 @@ def add_crawl(
 
         # Add to user's index with metadata
         doc_id = _rag.add_user_document(
-            user_id=effective_uid,
-            chat_id=effective_cid,
+            user_id=user_id,
+            chat_id=chat_id,
             file_path=temp_path,
             metadata={
                 'source_url': str(p.get('url', '')),
@@ -185,6 +191,6 @@ def add_crawl(
     return AddCrawlResult(
         added_count=len(doc_ids),
         doc_ids=doc_ids,
-        user_id=effective_uid,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )

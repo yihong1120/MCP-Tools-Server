@@ -185,6 +185,13 @@ MCP_MAX_CONTEXT_CHARS=12000
 
 ## Development
 
+### Schemas
+
+Schema definitions are kept under `schemas/` and split by intent:
+
+- `schemas/inputs/`: request/parameter shapes (TypedDicts)
+- `schemas/outputs/`: response/result shapes (TypedDicts)
+
 ### Pre-commit
 
 ```bash

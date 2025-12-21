@@ -2,25 +2,20 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import cast
 
-from core.rag.user_isolated_rag import (
-    DocumentRecord,
-    GlobalStatus,
-    UserStatus,
-    get_user_isolated_rag,
-)
-from schemas.rag import (
-    AddDirectoryResult,
-    AddDocumentResult,
-    DocumentInfo,
-    DocumentListResult,
-    RebuildIndexResult,
-    ReindexResult,
-    RemoveDocumentResult,
-    StatusInfo,
-)
+from core.rag.user_isolated_rag import DocumentRecord
+from core.rag.user_isolated_rag import get_user_isolated_rag
+from core.rag.user_isolated_rag import UserStatus
+from schemas.output.rag import AddDirectoryResult
+from schemas.output.rag import AddDocumentResult
+from schemas.output.rag import DocumentInfo
+from schemas.output.rag import DocumentListResult
+from schemas.output.rag import RebuildIndexResult
+from schemas.output.rag import ReindexResult
+from schemas.output.rag import RemoveDocumentResult
+from schemas.output.rag import StatusInfo
 from tools.rag.indexing import ensure_user_documents_indexed
-from tools.rag.user_context import effective_chat_id, effective_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -30,24 +25,12 @@ _rag = get_user_isolated_rag()
 # --- Internal helpers -----------------------------------------------------
 
 
-def _to_status_info(raw: UserStatus | GlobalStatus) -> StatusInfo:
-    """Convert internal user/global status dicts to StatusInfo.
-
-    User status: keep document_count & has_index.
-    Global status: aggregate document_count; has_index True if any indices.
-    """
-    if 'user_id' in raw:  # type: ignore[typeddict-item]
-        u: UserStatus = raw  # type: ignore[assignment]
-        return StatusInfo(
-            user_id=u['user_id'],
-            document_count=u['document_count'],
-            has_index=u['has_index'],
-        )
-    g: GlobalStatus = raw  # type: ignore[assignment]
+def _status_info(user_id: str, chat_id: str) -> StatusInfo:
+    raw = cast(UserStatus, _rag.get_status(user_id, chat_id))
     return StatusInfo(
-        user_id=None,
-        document_count=g['total_documents'],
-        has_index=g['total_users'] > 0,
+        user_id=raw['user_id'],
+        document_count=raw['document_count'],
+        has_index=raw['has_index'],
     )
 
 
@@ -55,17 +38,15 @@ def _convert_documents(records: list[DocumentRecord]) -> list[DocumentInfo]:
     """Map internal DocumentRecord list to external DocumentInfo list.
 
     Internal record fields: doc_id, file_path, original_name, added_at
-    External expects: doc_id, file_path, original_name, uuid_name, created_at
+    External expects: doc_id, file_path, original_name, created_at
     """
     converted: list[DocumentInfo] = []
     for r in records:
-        doc_id = r.get('doc_id', '')
         converted.append(
             DocumentInfo(
-                doc_id=doc_id,
+                doc_id=r.get('doc_id', ''),
                 file_path=r.get('file_path', ''),
                 original_name=r.get('original_name', ''),
-                uuid_name=doc_id,
                 created_at=r.get('added_at', ''),
             ),
         )
@@ -74,8 +55,8 @@ def _convert_documents(records: list[DocumentRecord]) -> list[DocumentInfo]:
 
 def add_document(
     file_path: str,
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> AddDocumentResult:
     """Add a single document to the user's vector database index.
 
@@ -84,8 +65,8 @@ def add_document(
 
     Args:
         file_path: File path or filename.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         AddDocumentResult with success status, doc_id, user_id,
@@ -95,15 +76,12 @@ def add_document(
         Exceptions from underlying storage or indexing will propagate
         if failures occur during document addition.
     """
-    effective_id = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_id:
+    if not user_id:
         error_msg = '[Security] add_document called without valid user_id'
         logger.error(error_msg)
         return AddDocumentResult(error=error_msg, success=False)
 
-    if not effective_cid:
+    if not chat_id:
         error_msg = '[Security] add_document called without valid chat_id'
         logger.error(error_msg)
         return AddDocumentResult(error=error_msg, success=False)
@@ -116,46 +94,42 @@ def add_document(
         return AddDocumentResult(
             error=err,
             success=False,
-            user_id=effective_id,
+            user_id=user_id,
         )
 
     doc_id = _rag.add_user_document(
-        effective_id,
-        effective_cid,
+        user_id,
+        chat_id,
         candidate_path,
     )
-    status = _to_status_info(_rag.get_status(effective_id, effective_cid))
     return AddDocumentResult(
         success=True,
         doc_id=doc_id,
-        user_id=effective_id,
-        status=status,
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )
 
 
 def add_directory(
     path: str,
+    user_id: str,
+    chat_id: str,
     recursive: bool = True,
-    user_id: str | None = None,
-    chat_id: str | None = None,
 ) -> AddDirectoryResult:
     """Add all documents from a directory to the user's index.
 
     Args:
         path: Directory path to index.
         recursive: If True, recursively index subdirectories.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         AddDirectoryResult with count of added documents and their IDs.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return AddDirectoryResult(error='user_id required', added_count=0)
-    if not effective_cid:
+    if not chat_id:
         return AddDirectoryResult(error='chat_id required', added_count=0)
 
     base_path = Path(path)
@@ -168,8 +142,8 @@ def add_directory(
     for file_path in base_path.glob(pattern):
         if file_path.is_file():
             doc_id = _rag.add_user_document(
-                effective_uid,
-                effective_cid,
+                user_id,
+                chat_id,
                 file_path,
             )
             doc_ids.append(doc_id)
@@ -177,73 +151,67 @@ def add_directory(
     return AddDirectoryResult(
         added_count=len(doc_ids),
         doc_ids=doc_ids,
-        user_id=effective_uid,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )
 
 
 def list_documents(
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> DocumentListResult:
     """List all documents in the user's index.
 
     Args:
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         DocumentListResult with list of document metadata.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return DocumentListResult(error='user_id required', documents=[])
-    if not effective_cid:
+    if not chat_id:
         return DocumentListResult(error='chat_id required', documents=[])
 
-    docs = _rag.list_user_documents(effective_uid, effective_cid)
+    docs = _rag.list_user_documents(user_id, chat_id)
     return DocumentListResult(
         documents=_convert_documents(docs),
-        user_id=effective_uid,
+        user_id=user_id,
     )
 
 
 def remove_document(
     doc_id: str,
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> RemoveDocumentResult:
     """Remove a document from the user's index.
 
     Args:
         doc_id: Document identifier to remove.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         RemoveDocumentResult indicating success and updated status.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return RemoveDocumentResult(error='user_id required', removed=False)
-    if not effective_cid:
+    if not chat_id:
         return RemoveDocumentResult(error='chat_id required', removed=False)
 
-    success = _rag.remove_user_document(effective_uid, effective_cid, doc_id)
+    success = _rag.remove_user_document(user_id, chat_id, doc_id)
     return RemoveDocumentResult(
         removed=success,
-        user_id=effective_uid,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )
 
 
 def rebuild_index(
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> RebuildIndexResult:
     """Rebuild the user's document index from scratch.
 
@@ -252,33 +220,30 @@ def rebuild_index(
     Use rebuild_user_index_preserving_docs to preserve documents.
 
     Args:
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         RebuildIndexResult with status information.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return RebuildIndexResult(error='user_id required', rebuilt=False)
 
-    if not effective_cid:
+    if not chat_id:
         return RebuildIndexResult(error='chat_id required', rebuilt=False)
 
     # For user-isolated RAG, rebuild means clear and re-add
-    _rag.clear_user_index(effective_uid, effective_cid)
+    _rag.clear_user_index(user_id, chat_id)
     return RebuildIndexResult(
         rebuilt=True,
-        user_id=effective_uid,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        user_id=user_id,
+        status=_status_info(user_id, chat_id),
     )
 
 
 def rebuild_user_index_preserving_docs(
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> RebuildIndexResult:
     """Clear the user's index and re-add all previously registered documents.
 
@@ -287,8 +252,8 @@ def rebuild_user_index_preserving_docs(
     capturing their paths before clearing.
 
     Args:
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         RebuildIndexResult with rebuild status, count re-added, missing
@@ -297,15 +262,12 @@ def rebuild_user_index_preserving_docs(
     Note:
         Files missing on disk are skipped and listed in the 'missing' field.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return {'error': 'user_id required', 'rebuilt': False}
-    if not effective_cid:
+    if not chat_id:
         return {'error': 'chat_id required', 'rebuilt': False}
 
-    prior_docs = _rag.list_user_documents(effective_uid, effective_cid)
+    prior_docs = _rag.list_user_documents(user_id, chat_id)
     # Build list of file paths to re-add (strict: no fallback search)
     file_paths: list[Path] = []
     missing: list[str] = []
@@ -316,36 +278,37 @@ def rebuild_user_index_preserving_docs(
         else:
             missing.append(str(d.get('doc_id', '')))
 
-    _rag.clear_user_index(effective_uid, effective_cid)
+    _rag.clear_user_index(user_id, chat_id)
     added = 0
     for p in file_paths:
-        _rag.add_user_document(effective_uid, effective_cid, p)
+        _rag.add_user_document(user_id, chat_id, p)
         added += 1
 
     return RebuildIndexResult(
         rebuilt=True,
-        user_id=effective_uid,
+        user_id=user_id,
         readded=added,
         missing=missing,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        status=_status_info(user_id, chat_id),
     )
 
 
 def reindex_selected_documents(
     file_names: list[str],
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> ReindexResult:
     """Re-ingest selected documents while preserving all other indexed ones.
 
-    Captures previously indexed documents, resolves provided file_names to paths,
+    Captures previously indexed documents, resolves provided file_names to
+    paths,
     then clears the index and re-adds the union. Useful for selective
     re-parsing after extraction improvements.
 
     Args:
         file_names: List of file names to re-index.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         ReindexResult with success flag, re-added count,
@@ -357,15 +320,12 @@ def reindex_selected_documents(
     if not file_names:
         return {'error': 'file_names required', 'success': False}
 
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         return {'error': 'user_id required', 'success': False}
-    if not effective_cid:
+    if not chat_id:
         return {'error': 'chat_id required', 'success': False}
 
-    prior_docs = _rag.list_user_documents(effective_uid, effective_cid)
+    prior_docs = _rag.list_user_documents(user_id, chat_id)
     prior_paths: dict[str, Path] = {}
     missing: list[str] = []
     for d in prior_docs:
@@ -380,8 +340,8 @@ def reindex_selected_documents(
 
     # Strict: resolve provided file_names via filename-only resolver
     index_summary = ensure_user_documents_indexed(
-        effective_uid,
-        effective_cid,
+        user_id,
+        chat_id,
         file_names,
     )
     mapping = index_summary.get('resolved', {}) if index_summary else {}
@@ -397,32 +357,32 @@ def reindex_selected_documents(
     all_paths: dict[str, Path] = dict(prior_paths)
     all_paths.update(selected_paths)
 
-    _rag.clear_user_index(effective_uid, effective_cid)
+    _rag.clear_user_index(user_id, chat_id)
     added = 0
     for doc_id, path_obj in all_paths.items():
-        _rag.add_user_document(effective_uid, effective_cid, path_obj)
+        _rag.add_user_document(user_id, chat_id, path_obj)
         added += 1
 
     return ReindexResult(
         success=True,
-        user_id=effective_uid,
+        user_id=user_id,
         readded=added,
         missing=missing,
-        status=_to_status_info(_rag.get_status(effective_uid, effective_cid)),
+        status=_status_info(user_id, chat_id),
     )
 
 
 def rag_status(
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
 ) -> StatusInfo:
     """Retrieve RAG system status for a specific user.
 
     Includes document count and whether an index exists.
 
     Args:
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         StatusInfo with user_id, document_count, has_index, and optional error.
@@ -430,10 +390,7 @@ def rag_status(
     Security:
         Enforces user isolation; only returns status for the requesting user.
     """
-    effective_uid = effective_user_id(user_id)
-    effective_cid = effective_chat_id(chat_id)
-
-    if not effective_uid:
+    if not user_id:
         error_msg = (
             '[Security] rag_status called without valid user_id. '
             'Please ensure user_id is passed or context is set.'
@@ -441,9 +398,9 @@ def rag_status(
         logger.error(error_msg)
         return StatusInfo(
             error=error_msg,
-            user_id=None,
+            user_id=user_id,
             document_count=0,
             has_index=False,
         )
 
-    return _to_status_info(_rag.get_status(effective_uid, effective_cid))
+    return _status_info(user_id, chat_id)

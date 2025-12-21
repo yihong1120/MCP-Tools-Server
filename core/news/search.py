@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from ddgs import DDGS
 
-from core.common.config import Settings
-from schemas.news import NewsResult, NewsSearchResponse
-
-# Module-level settings instance
-S = Settings()
+from schemas.output.news import NewsResult
+from schemas.output.news import NewsSearchResponse
 
 
 def _format_news(
@@ -57,8 +54,7 @@ def _format_news(
 
 def news_search_core(
     query: str,
-    region: str,
-    max_results: int = S.web_max_results,
+    max_results: int,
 ) -> NewsSearchResponse:
     """Perform a DuckDuckGo news search.
 
@@ -68,38 +64,32 @@ def news_search_core(
 
     Args:
         query: The search query string.
-        max_results: Maximum number of results to return. Defaults to the
-            configured web_max_results setting.
-        region: Region code for localised results (e.g., 'us-en', 'uk-en').
+        max_results: Maximum number of results to return.
+        DDG chooses locale/region.
 
     Returns:
         A dictionary containing:
             - query: The original search query
-            - region: The region code used
             - results: List of formatted news results
 
     Examples:
-        >>> result = news_search_core('Python programming')
+        >>> result = news_search_core('Python programming', max_results=10)
         >>> print(result['query'])
         'Python programming'
         >>> print(len(result['results']))
         10
 
-        >>> result = news_search_core('AI news', max_results=5, region='uk-en')
+        >>> result = news_search_core('AI news', max_results=5)
 
     Note:
         - Uses 'moderate' safe search setting by default.
         - Empty results are not considered errors.
     """
-    reg = str(region).strip()
-    if not reg:
-        raise ValueError('region is required (strict mode)')
     with DDGS() as ddg:
         raw: list[dict[str, str | None]] = list(
             ddg.news(
                 query=query,
                 max_results=max_results,
-                region=reg,
                 safesearch='moderate',
             ),
         )
@@ -107,6 +97,5 @@ def news_search_core(
     # Successfully retrieved results - format and return
     return NewsSearchResponse(
         query=query,
-        region=reg,
         results=_format_news(raw, max_results),
     )

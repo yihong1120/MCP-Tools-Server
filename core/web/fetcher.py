@@ -4,9 +4,11 @@ import time
 import urllib.request
 from typing import cast
 from urllib import robotparser
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
+from bs4 import Tag
 
 from core.common.cache import LRU
 from core.common.config import Settings
@@ -164,12 +166,18 @@ def html_to_text(html: str) -> dict[str, object | None]:
         tag.decompose()
 
     title: str | None
-    title = soup.title.string.strip() if soup.title and soup.title.string else None
+    title = (
+        soup.title.string.strip()
+        if soup.title and soup.title.string
+        else None
+    )
 
     links: list[dict[str, str]] = []
     for a in soup.find_all('a', href=True):
         txt = a.get_text(strip=True)
-        href = a['href'].strip()
+        a_tag = cast(Tag, a)
+        href_val = a_tag['href']
+        href = href_val.strip() if isinstance(href_val, str) else str(href_val)
         links.append({'href': href, 'text': txt})
 
     # Ensure sensible line breaks for block elements to improve
@@ -189,7 +197,8 @@ def html_to_text(html: str) -> dict[str, object | None]:
             'h5',
         ],
     ):
-        br.append(soup.new_string('\n'))
+        br_tag = cast(Tag, br)
+        br_tag.append(soup.new_string('\n'))
 
     raw = soup.get_text(separator=' ', strip=True)
     text = ' '.join(raw.split()) if raw else None
@@ -212,9 +221,10 @@ def fetch_html_parsed(url: str) -> dict[str, object | None]:
             - 'text'  (str|None)
             - 'links' (list[dict[str, str]])
     """
-    cached = _parse_cache.get(('parsed', url))
-    if cached:
-        return cached  # type: ignore[return-value]
+    cached_obj = _parse_cache.get(('parsed', url))
+    cached = cast(dict[str, object | None] | None, cached_obj)
+    if cached is not None:
+        return cached
 
     final_url, html = _http_get(url)
     parsed = html_to_text(html)
@@ -241,20 +251,24 @@ def _meta_title(soup: BeautifulSoup) -> str | None:
 
     Checks ``og:title`` and ``name=title`` meta tags.
     """
-    og = soup.find('meta', property='og:title')
+    og = cast(Tag | None, soup.find('meta', property='og:title'))
     if og and og.get('content'):
-        return og['content'].strip()
-    nm = soup.find('meta', attrs={'name': 'title'})
+        content = og['content']
+        return content.strip() if isinstance(content, str) else str(content)
+    nm = cast(Tag | None, soup.find('meta', attrs={'name': 'title'}))
     if nm and nm.get('content'):
-        return nm['content'].strip()
+        content = nm['content']
+        return content.strip() if isinstance(content, str) else str(content)
     return None
 
 
 def _canonical_url(soup: BeautifulSoup, base_url: str) -> str:
     """Return the canonical URL when present, otherwise the base URL."""
-    link = soup.find('link', rel='canonical')
+    link = cast(Tag | None, soup.find('link', rel='canonical'))
     if link and link.get('href'):
-        return urljoin(base_url, link['href'].strip())
+        href_val = link['href']
+        href = href_val.strip() if isinstance(href_val, str) else str(href_val)
+        return urljoin(base_url, href)
     return base_url
 
 
@@ -272,7 +286,8 @@ def _readability_pick(soup: BeautifulSoup) -> str | None:
     candidates: list[tuple[int, str]] = []
     for sel in ('article', 'main', 'section', 'div'):
         for node in soup.find_all(sel):
-            cls = ' '.join(node.get('class') or [])
+            node_tag = cast(Tag, node)
+            cls = ' '.join(node_tag.get('class') or [])
             skip_classes = (
                 'nav',
                 'footer',
@@ -313,9 +328,10 @@ def fetch_html_readable(url: str) -> dict[str, object | None]:
             - 'meta_title'(str|None)
             - 'links'     (list[dict[str, str]])
     """
-    cached = _parse_cache.get(('readable', url))
-    if cached:
-        return cached  # type: ignore[return-value]
+    cached_obj = _parse_cache.get(('readable', url))
+    cached = cast(dict[str, object | None] | None, cached_obj)
+    if cached is not None:
+        return cached
 
     final_url, html = _http_get(url)
     soup = BeautifulSoup(html, 'html.parser')
@@ -323,7 +339,11 @@ def fetch_html_readable(url: str) -> dict[str, object | None]:
     for tag in soup(['script', 'style', 'noscript']):
         tag.decompose()
 
-    title = soup.title.string.strip() if soup.title and soup.title.string else None
+    title = (
+        soup.title.string.strip()
+        if soup.title and soup.title.string
+        else None
+    )
     meta_t = _meta_title(soup)
     canon = _canonical_url(soup, final_url)
     main = _readability_pick(soup)
@@ -335,7 +355,11 @@ def fetch_html_readable(url: str) -> dict[str, object | None]:
     links: list[dict[str, str]] = []
     for a in soup.find_all('a', href=True):
         txt = a.get_text(strip=True)
-        href = urljoin(final_url, a['href'].strip())
+        a_tag = cast(Tag, a)
+        href_val = a_tag['href']
+        href_clean = href_val.strip() if isinstance(href_val, str) \
+            else str(href_val)
+        href = urljoin(final_url, href_clean)
         links.append({'href': href, 'text': txt})
 
     result: dict[str, object | None] = {

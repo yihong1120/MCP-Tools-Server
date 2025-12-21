@@ -2,11 +2,8 @@ from __future__ import annotations
 
 from ddgs import DDGS
 
-from core.common.config import Settings
-from schemas.web import WebResult, WebSearchResponse
-
-# Module-level settings instance
-S = Settings()
+from schemas.output.web import WebResult
+from schemas.output.web import WebSearchResponse
 
 
 def _format_results(
@@ -58,8 +55,7 @@ def _format_results(
 
 def web_search_core(
     query: str,
-    region: str,
-    max_results: int = S.web_max_results,
+    max_results: int,
 ) -> WebSearchResponse:
     """Perform a DuckDuckGo web search.
 
@@ -69,42 +65,32 @@ def web_search_core(
 
     Args:
         query: The search query string.
-        max_results: Maximum number of results to return. Defaults to the
-            configured web_max_results setting.
-        region: Region code for localised results (e.g., 'us-en', 'uk-en').
+        max_results: Maximum number of results to return.
+        DDG chooses locale/region.
 
     Returns:
         A dictionary containing:
             - query: The original search query
-            - region: The region code used
             - results: List of formatted web search results
 
     Examples:
-        >>> result = web_search_core('Python documentation')
+        >>> result = web_search_core('Python documentation', max_results=10)
         >>> print(result['query'])
         'Python documentation'
         >>> print(len(result['results']))
         10
 
-        >>> result = web_search_core(
-        ...     'AI tutorials',
-        ...     max_results=5,
-        ...     region='uk-en',
-        ... )
+        >>> result = web_search_core('AI tutorials', max_results=5)
 
     Note:
         - Uses 'moderate' safe search setting by default.
         - Empty results are not considered errors.
     """
-    reg = str(region).strip()
-    if not reg:
-        raise ValueError('region is required (strict mode)')
     with DDGS() as ddg:
         raw: list[dict[str, str | None]] = list(
             ddg.text(
                 query=query,
                 max_results=max_results,
-                region=reg,
                 safesearch='moderate',
             ),
         )
@@ -112,6 +98,5 @@ def web_search_core(
     # Successfully retrieved results - format and return
     return WebSearchResponse(
         query=query,
-        region=reg,
         results=_format_results(raw, max_results),
     )

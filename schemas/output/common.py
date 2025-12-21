@@ -31,3 +31,19 @@ class GeocodeResult(TypedDict):
     lat: float
     lon: float
     name: str
+
+
+class TitleUrlItem(TypedDict, total=False):
+    """A minimal title+url item used for building source lists."""
+
+    title: str
+    url: str | None
+
+
+__all__ = [
+    'Coordinates',
+    'TimestampInfo',
+    'SourceInfo',
+    'GeocodeResult',
+    'TitleUrlItem',
+]

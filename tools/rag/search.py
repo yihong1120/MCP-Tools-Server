@@ -3,12 +3,14 @@ from __future__ import annotations
 import logging
 import os
 import time
+from typing import cast
 
-from core.rag.user_isolated_rag import AnswerResponse, get_user_isolated_rag
-from schemas.rag import RAGAnswer, SearchResult
+from core.rag.user_isolated_rag import AnswerResponse
+from core.rag.user_isolated_rag import get_user_isolated_rag
+from schemas.output.rag import RAGAnswer
+from schemas.output.rag import SearchResult
 from tools.rag.helpers import normalize_file_list
 from tools.rag.indexing import ensure_user_documents_indexed
-from tools.rag.user_context import effective_chat_id, effective_user_id
 
 logger = logging.getLogger(__name__)
 
@@ -49,10 +51,10 @@ def _convert_answer_response(response: AnswerResponse) -> RAGAnswer:
 
 def doc_search(
     query: str,
-    k: int = 10,
-    file_names: list[str] | None = None,
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
+    file_names: list[str],
+    k: int,
 ) -> SearchResult:
     """Search documents with user isolation and automatic context injection.
 
@@ -64,10 +66,8 @@ def doc_search(
     Args:
         query: Search query text.
         k: Number of results to return (default: 10, range: 8-12).
-        file_names: Optional list of file names (doc_ids). If not
-            provided, automatically retrieved from request context.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
     Returns:
         SearchResult with query, results list, user_id, and scope
@@ -80,9 +80,6 @@ def doc_search(
           or message)
     """
     # Strict mode: require explicit user_id/chat_id/file_names (no fallbacks)
-    user_id = effective_user_id(user_id)
-    chat_id = effective_chat_id(chat_id)
-
     if not user_id:
         error_msg = '[Security] doc_search requires user_id (no fallbacks)'
         logger.error(error_msg)
@@ -104,9 +101,12 @@ def doc_search(
         )
 
     # Normalise file_names (trim whitespace, remove empty strings)
-    file_names = normalize_file_list(file_names)
-    if not file_names:
-        error_msg = '[Security] doc_search requires non-empty file_names (no fallbacks)'
+    normalized_file_names = cast(list[str], normalize_file_list(file_names))
+    if not normalized_file_names:
+        error_msg = (
+            '[Security] doc_search requires non-empty file_names '
+            '(no fallbacks)'
+        )
         logger.error(error_msg)
         return SearchResult(
             query=query,
@@ -116,30 +116,41 @@ def doc_search(
         )
 
     logger.info(
-        f"[RAG Scope] STRICT_DOCS - Using provided file_names count={len(file_names)}",
+        f'[RAG Scope] STRICT_DOCS - Using provided file_names '
+        f'count={len(normalized_file_names)}',
     )
 
     # Auto-index: ensure selected files are indexed
     # (handles post-restart first queries)
-    index_summary = ensure_user_documents_indexed(user_id, chat_id, file_names)
+    index_summary = ensure_user_documents_indexed(
+        user_id,
+        chat_id,
+        normalized_file_names,
+    )
     logger.info(f"[doc_search] Index summary: {index_summary}")
 
     # Note: file_names are original filenames, no UUID conversion needed
     # The index_summary['resolved'] contains filename -> full_path mapping
     # but we still use original filenames for doc_ids in search
-    logger.info(f"[doc_search] Using file_names: {file_names}")
+    logger.info(
+        f"[doc_search] Using file_names: {normalized_file_names}",
+    )
 
     # User-isolated search
     logger.info(
-        f"[doc_search] Calling search with user_id={user_id}, chat_id={chat_id}, "
-        f"query={query}, top_k={k}, doc_ids={file_names}",
+        '[doc_search] Calling search with '
+        f'user_id={user_id}, '
+        f'chat_id={chat_id}, '
+        f'query={query}, '
+        f'top_k={k}, '
+        f'doc_ids={normalized_file_names}',
     )
     results = _rag.search_user_documents(
         user_id=user_id,
         chat_id=chat_id,
         query=query,
         top_k=k,
-        doc_ids=file_names,
+        doc_ids=normalized_file_names,
     )
     logger.info(f"[doc_search] Raw results count: {len(results)}")
 
@@ -176,10 +187,10 @@ def doc_search(
 
 def rag_answer(
     question: str,
-    k: int = 10,
-    file_names: list[str] | None = None,
-    user_id: str | None = None,
-    chat_id: str | None = None,
+    user_id: str,
+    chat_id: str,
+    file_names: list[str],
+    k: int,
 ) -> RAGAnswer:
     """Answer questions using user-isolated RAG with auto context injection.
 
@@ -191,30 +202,26 @@ def rag_answer(
     Args:
         question: Question text to answer.
         k: Number of retrieval results (default: 10, range: 8-12).
-        file_names: Optional list of file names (doc_ids). If not
-            provided, automatically retrieved from request context.
-        user_id: Optional user identifier (uses context if not provided).
-        chat_id: Optional chat identifier (uses context if not provided).
+        user_id: Required user identifier.
+        chat_id: Required chat identifier.
 
-    Returns:
-        RAGAnswer with answer text, source citations, user_id, and
-        optional error.
+        Returns:
+                RAGAnswer with answer text, source citations, user_id, and
+                optional error.
 
-    Security Guarantees:
-        - Enforced user isolation: only searches user's own uploaded docs
-        - Never accesses global docs/ directory
-                - Auto-injection of file_names from context prevents LLM parsing
-          errors
-        - Requires valid user_id from any source (explicit, context,
-          or message)
+        Security Guarantees:
+                - Enforced user isolation: only searches user's own uploaded
+                    docs
+                - Never accesses global docs/ directory
+                                - Auto-injection of file_names from context
+                                    prevents LLM parsing errors
+                                - Requires valid user_id from any source
+                                    (explicit, context, or message)
     """
     start_time = time.time()
     logger.info(f"[RAG-1] rag_answer called - question: {question[:100]}...")
 
     # Strict mode: require explicit user_id/chat_id/file_names (no fallbacks)
-    user_id = effective_user_id(user_id)
-    chat_id = effective_chat_id(chat_id)
-
     if not user_id:
         error_msg = '[Security] rag_answer requires user_id (no fallbacks)'
         logger.error(error_msg)
@@ -238,9 +245,12 @@ def rag_answer(
     logger.info(f"[RAG-2] User ID: {user_id}, Chat ID: {chat_id}")
 
     # Normalise file_names (trim whitespace, remove empty strings)
-    file_names = normalize_file_list(file_names)
-    if not file_names:
-        error_msg = '[Security] rag_answer requires non-empty file_names (no fallbacks)'
+    normalized_file_names = cast(list[str], normalize_file_list(file_names))
+    if not normalized_file_names:
+        error_msg = (
+            '[Security] rag_answer requires non-empty file_names '
+            '(no fallbacks)'
+        )
         logger.error(error_msg)
         return RAGAnswer(
             error=error_msg,
@@ -250,28 +260,36 @@ def rag_answer(
         )
 
     logger.info(
-        f"[RAG-3] STRICT_DOCS - Using provided file_names count={len(file_names)}",
+        f'[RAG-3] STRICT_DOCS - Using provided file_names '
+        f'count={len(normalized_file_names)}',
     )
 
     # Auto-index: ensure selected files are indexed
     # (handles post-restart first queries)
-    index_summary = ensure_user_documents_indexed(user_id, chat_id, file_names)
+    index_summary = ensure_user_documents_indexed(
+        user_id,
+        chat_id,
+        normalized_file_names,
+    )
     logger.info(f"[RAG-3.4] Index summary: {index_summary}")
 
     # Note: file_names are original filenames, no UUID conversion needed
-    logger.info(f"[RAG-3.5] Using file_names: {file_names}")
+    logger.info(f"[RAG-3.5] Using file_names: {normalized_file_names}")
 
     # User-isolated answer generation
     logger.info(
-        f"[RAG-4] Calling answer_question with user_id={user_id}, chat_id={chat_id}, "
-        f"top_k={k}, doc_ids={file_names}",
+        '[RAG-4] Calling answer_question with '
+        f'user_id={user_id}, '
+        f'chat_id={chat_id}, '
+        f'top_k={k}, '
+        f'doc_ids={normalized_file_names}',
     )
     result = _rag.answer_question(
         user_id=user_id,
         chat_id=chat_id,
         question=question,
         top_k=k,
-        doc_ids=file_names,
+        doc_ids=normalized_file_names,
     )
 
     elapsed = time.time() - start_time

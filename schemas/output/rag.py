@@ -28,14 +28,12 @@ class DocumentInfo(TypedDict, total=False):
         doc_id: Unique document identifier (filename).
         file_path: Full file path.
         original_name: Original filename.
-        uuid_name: Deprecated, kept for compatibility.
         created_at: Timestamp when the document was added.
     """
 
     doc_id: str
     file_path: str
     original_name: str
-    uuid_name: str
     created_at: str
 
 
@@ -89,15 +87,7 @@ class StatusInfo(TypedDict, total=False):
 
 
 class AddDocumentResult(TypedDict, total=False):
-    """Result of adding a single document.
-
-    Attributes:
-        success: Whether the operation succeeded.
-        doc_id: Assigned document identifier.
-        user_id: User identifier.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of adding a single document."""
 
     success: bool
     doc_id: str
@@ -107,15 +97,7 @@ class AddDocumentResult(TypedDict, total=False):
 
 
 class AddDirectoryResult(TypedDict, total=False):
-    """Result of adding documents from a directory.
-
-    Attributes:
-        added_count: Number of documents added.
-        doc_ids: List of assigned document identifiers.
-        user_id: User identifier.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of adding documents from a directory."""
 
     added_count: int
     doc_ids: list[str]
@@ -125,13 +107,7 @@ class AddDirectoryResult(TypedDict, total=False):
 
 
 class DocumentListResult(TypedDict, total=False):
-    """Result of listing user documents.
-
-    Attributes:
-        documents: List of document metadata entries.
-        user_id: User identifier.
-        error: Error message if the operation failed.
-    """
+    """Result of listing user documents."""
 
     documents: list[DocumentInfo]
     user_id: str
@@ -139,14 +115,7 @@ class DocumentListResult(TypedDict, total=False):
 
 
 class RemoveDocumentResult(TypedDict, total=False):
-    """Result of removing a document.
-
-    Attributes:
-        removed: Whether the document was removed.
-        user_id: User identifier.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of removing a document."""
 
     removed: bool
     user_id: str
@@ -155,16 +124,7 @@ class RemoveDocumentResult(TypedDict, total=False):
 
 
 class RebuildIndexResult(TypedDict, total=False):
-    """Result of rebuilding the index.
-
-    Attributes:
-        rebuilt: Whether the index was rebuilt.
-        user_id: User identifier.
-        status: Current RAG status.
-        readded: Number of documents re-added.
-        missing: List of missing file paths.
-        error: Error message if the operation failed.
-    """
+    """Result of rebuilding the index."""
 
     rebuilt: bool
     user_id: str
@@ -175,16 +135,7 @@ class RebuildIndexResult(TypedDict, total=False):
 
 
 class ReindexResult(TypedDict, total=False):
-    """Result of reindexing selected documents.
-
-    Attributes:
-        success: Whether the operation succeeded.
-        user_id: User identifier.
-        readded: Number of documents re-added.
-        missing: List of missing file paths.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of reindexing selected documents."""
 
     success: bool
     user_id: str
@@ -195,16 +146,7 @@ class ReindexResult(TypedDict, total=False):
 
 
 class AddURLResult(TypedDict, total=False):
-    """Result of adding a URL to the index.
-
-    Attributes:
-        added: Whether the URL was added.
-        doc_id: Assigned document identifier.
-        source: The source URL.
-        user_id: User identifier.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of adding a URL to the index."""
 
     added: bool
     doc_id: str
@@ -215,15 +157,7 @@ class AddURLResult(TypedDict, total=False):
 
 
 class AddCrawlResult(TypedDict, total=False):
-    """Result of crawling and indexing a website.
-
-    Attributes:
-        added_count: Number of pages added.
-        doc_ids: List of assigned document identifiers.
-        user_id: User identifier.
-        status: Current RAG status.
-        error: Error message if the operation failed.
-    """
+    """Result of crawling and indexing a website."""
 
     added_count: int
     doc_ids: list[str]
@@ -232,29 +166,18 @@ class AddCrawlResult(TypedDict, total=False):
     error: str
 
 
-class RegistryExport(TypedDict, total=False):
-    """Exported registry data.
-
-    Attributes:
-        registry: List of document metadata entries.
-        user_id: User identifier.
-        error: Error message if the operation failed.
-    """
-
-    registry: list[DocumentInfo]
-    user_id: str
-    error: str
-
-
-class RegistryImport(TypedDict, total=False):
-    """Result of importing registry data.
-
-    Attributes:
-        imported: Number of entries imported.
-        user_id: User identifier.
-        error: Error message if the operation failed.
-    """
-
-    imported: int
-    user_id: str
-    error: str
+__all__ = [
+    'IndexSummary',
+    'DocumentInfo',
+    'SearchResult',
+    'RAGAnswer',
+    'StatusInfo',
+    'AddDocumentResult',
+    'AddDirectoryResult',
+    'DocumentListResult',
+    'RemoveDocumentResult',
+    'RebuildIndexResult',
+    'ReindexResult',
+    'AddURLResult',
+    'AddCrawlResult',
+]

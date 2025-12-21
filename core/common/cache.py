@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from collections.abc import Hashable, Iterable, Iterator
+from collections.abc import Hashable
+from collections.abc import Iterable
+from collections.abc import Iterator
 
 
 class LRU:

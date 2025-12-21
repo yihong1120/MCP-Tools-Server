@@ -9,7 +9,8 @@ from typing import TypedDict
 import chromadb
 from docx import Document
 from llama_index.core import Document as LlamaDocument
-from llama_index.core import StorageContext, VectorStoreIndex
+from llama_index.core import StorageContext
+from llama_index.core import VectorStoreIndex
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from pypdf import PdfReader
@@ -199,10 +200,15 @@ class UserIsolatedRAG:
         )
 
         logger.info(
-            f'UserIsolatedRAG initialised with persistent storage: {chroma_db_path}',
+            'UserIsolatedRAG initialised with persistent storage: '
+            f'{chroma_db_path}',
         )
 
-    def _get_user_index(self, user_id: str, chat_id: str) -> VectorStoreIndex | None:
+    def _get_user_index(
+        self,
+        user_id: str,
+        chat_id: str,
+    ) -> VectorStoreIndex | None:
         """Retrieve a user's vector index for specific chat if it exists.
 
         Args:
@@ -215,15 +221,22 @@ class UserIsolatedRAG:
         index_key = f"{user_id}_{chat_id}"
         return self._user_indexes.get(index_key)
 
-    def _ensure_user_index(self, user_id: str, chat_id: str) -> VectorStoreIndex:
-        """Ensure a user has an index for specific chat, creating one if necessary.
+    def _ensure_user_index(
+        self,
+        user_id: str,
+        chat_id: str,
+    ) -> VectorStoreIndex:
+        """Ensure a user has an index for specific chat.
+
+        Creates the index if necessary.
 
         Args:
             user_id: The user identifier.
             chat_id: The chat room identifier.
 
         Returns:
-            The user's VectorStoreIndex for this chat (existing or newly created).
+            The user's VectorStoreIndex for this chat (existing or newly
+            created).
         """
         index_key = f"{user_id}_{chat_id}"
 
@@ -242,30 +255,39 @@ class UserIsolatedRAG:
 
             # Create index from existing collection or empty
             if chroma_collection.count() > 0:
-                self._user_indexes[index_key] = VectorStoreIndex.from_vector_store(
-                    vector_store,
-                    storage_context=storage_context,
+                self._user_indexes[index_key] = (
+                    VectorStoreIndex.from_vector_store(
+                        vector_store,
+                        storage_context=storage_context,
+                    )
                 )
                 logger.info(
-                    f"Loaded existing index for user {user_id} chat {chat_id}: "
+                    f'Loaded index for user {user_id} chat {chat_id}: '
                     f"{chroma_collection.count()} chunks",
                 )
 
                 # Rebuild document registry from ChromaDB metadata
                 self._rebuild_document_registry(index_key, chroma_collection)
             else:
-                self._user_indexes[index_key] = VectorStoreIndex.from_documents(
-                    [],
-                    storage_context=storage_context,
+                self._user_indexes[index_key] = (
+                    VectorStoreIndex.from_documents(
+                        [],
+                        storage_context=storage_context,
+                    )
                 )
                 logger.info(
-                    f"Created new persistent index for user {user_id} chat {chat_id}",
+                    f'Created new persistent index for user {user_id} '
+                    f'chat {chat_id}',
                 )
                 self._user_documents[index_key] = {}
 
         return self._user_indexes[index_key]
 
-    def _rebuild_document_registry(self, index_key: str, chroma_collection) -> None:
+    def _rebuild_document_registry(
+        self,
+        index_key: str,
+        chroma_collection,
+    ) -> None:
         """Rebuild document registry from ChromaDB metadata.
 
         Args:
@@ -294,7 +316,8 @@ class UserIsolatedRAG:
                 }
 
         logger.info(
-            f"Rebuilt document registry for {index_key}: " f"{len(doc_ids)} documents",
+            f'Rebuilt document registry for {index_key}: '
+            f'{len(doc_ids)} documents',
         )
 
     def add_user_document(
@@ -330,7 +353,8 @@ class UserIsolatedRAG:
         # by file_uuid
         doc_id = file_path.name
         logger.info(
-            f'[Add Document] Adding document: {doc_id} for user {user_id} chat {chat_id}',
+            f'[Add Document] Adding document: {doc_id} '
+            f'for user {user_id} chat {chat_id}',
         )
 
         # Read file content based on format
@@ -400,24 +424,25 @@ class UserIsolatedRAG:
                 original_name=str(file_path.name),
             )
 
-            # Add extra metadata if provided
+            # Note: Extra metadata is not added to ensure TypedDict
+            # constraints are met. Only defined fields are included.
             if metadata:
-                for k, v in metadata.items():
-                    doc_metadata[k] = v  # type: ignore[literal-required]
+                pass  # Metadata unused in current typed schema
 
             # Use LlamaDocument to avoid clash with docx.Document
-            doc = LlamaDocument(text=str(chunk), metadata=doc_metadata)
-            docs.append(doc)
+            llama_doc = LlamaDocument(text=str(chunk), metadata=doc_metadata)
+            docs.append(llama_doc)
             logger.info(
-                f"[Add Document] Successfully created document " f"for chunk {i}",
+                f'[Add Document] Successfully created document '
+                f'for chunk {i}',
             )
 
         # Ensure user+chat has an index
         index = self._ensure_user_index(user_id, chat_id)
 
         # Insert documents into the index
-        for doc in docs:
-            index.insert(doc)
+        for llama_doc_instance in docs:
+            index.insert(llama_doc_instance)
 
         # Register the document in the user+chat document registry
         index_key = f"{user_id}_{chat_id}"
@@ -434,8 +459,8 @@ class UserIsolatedRAG:
         )
 
         logger.info(
-            f"Added document for user {user_id} chat {chat_id}: {file_path.name} "
-            f"({len(chunks)} chunks)",
+            f'Added document for user {user_id} chat {chat_id}: '
+            f'{file_path.name} ({len(chunks)} chunks)',
         )
 
         return doc_id
@@ -470,7 +495,8 @@ class UserIsolatedRAG:
             return results
 
         logger.info(
-            f"[MMR] Applying MMR to reduce {len(results)} results to " f"{target_k}",
+            f'[MMR] Applying MMR to reduce {len(results)} results to '
+            f'{target_k}',
         )
 
         # Extract texts and scores for similarity computation
@@ -527,7 +553,8 @@ class UserIsolatedRAG:
                     max_sim = 0.0
 
                 # MMR score = λ * relevance - (1-λ) * redundancy
-                mmr_score = lambda_param * relevance - (1 - lambda_param) * max_sim
+                mmr_score = lambda_param * relevance - \
+                    (1 - lambda_param) * max_sim
 
                 if mmr_score > best_score:
                     best_score = mmr_score
@@ -548,7 +575,7 @@ class UserIsolatedRAG:
         user_id: str,
         chat_id: str,
         query: str,
-        top_k: int = 10,
+        top_k: int,
         doc_ids: list[str] | None = None,
     ) -> list[SearchResult]:
         """Search a user's documents for relevant content in specific chat.
@@ -557,7 +584,7 @@ class UserIsolatedRAG:
             user_id: The user identifier (required for security).
             chat_id: The chat room identifier (required for isolation).
             query: The search query text.
-            top_k: Maximum number of results to return (default: 10).
+            top_k: Maximum number of results to return.
             doc_ids: Optional list of document IDs to filter results.
 
         Returns:
@@ -570,7 +597,9 @@ class UserIsolatedRAG:
         Note:
             - All results are validated to belong to the specified user+chat.
             - MMR is applied if results exceed top_k to ensure diversity.
-            - Documents not belonging to user_id+chat_id are filtered out for security.
+                        - Documents not belonging to
+                            user_id+chat_id are filtered out
+                            for security.
         """
         search_start = time.time()
         logger.info(
@@ -589,7 +618,8 @@ class UserIsolatedRAG:
         index = self._ensure_user_index(user_id, chat_id)
         if index is None:
             logger.warning(
-                f"[UserRAG-Search-2] No index found for user {user_id} chat {chat_id}. "
+                f'[UserRAG-Search-2] No index found for user {user_id} '
+                f'chat {chat_id}. '
                 f"This usually means no documents have been indexed yet. "
                 f"Please ensure documents are uploaded and indexed before "
                 f"querying.",
@@ -651,13 +681,25 @@ class UserIsolatedRAG:
             if doc_ids and metadata.get('doc_id') not in doc_ids:
                 continue
 
+            node_score = getattr(node, 'score', None)
+            score_val: float = node_score if node_score is not None \
+                else 0.0
+            doc_meta: DocumentMetadata = DocumentMetadata(
+                user_id=str(metadata.get('user_id', '')),
+                chat_id=str(metadata.get('chat_id', '')),
+                source=str(metadata.get('source', '')),
+                doc_id=str(metadata.get('doc_id', '')),
+                chunk_id=int(metadata.get('chunk_id', 0) or 0),
+                original_name=str(metadata.get('original_name', 'unknown')),
+            )
+
             results.append(
                 SearchResult(
                     text=node.text,
-                    source=metadata.get('original_name', 'unknown'),
-                    source_ref=f"chunk{metadata.get('chunk_id', 0)}",
-                    score=node.score if hasattr(node, 'score') else 0.0,
-                    metadata=DocumentMetadata(**metadata),
+                    source=doc_meta['original_name'],
+                    source_ref=f"chunk{doc_meta['chunk_id']}",
+                    score=score_val,
+                    metadata=doc_meta,
                 ),
             )
 
@@ -678,7 +720,8 @@ class UserIsolatedRAG:
                 lambda_param=0.4,
             )
             logger.info(
-                f"[UserRAG-Search-5] MMR completed in " f"{time.time()-mmr_start:.3f}s",
+                f'[UserRAG-Search-5] MMR completed in '
+                f'{time.time()-mmr_start:.3f}s',
             )
 
         logger.info(
@@ -693,7 +736,7 @@ class UserIsolatedRAG:
         user_id: str,
         chat_id: str,
         question: str,
-        top_k: int = 10,
+        top_k: int,
         doc_ids: list[str] | None = None,
     ) -> AnswerResponse:
         """Retrieve relevant document segments for question answering.
@@ -706,7 +749,7 @@ class UserIsolatedRAG:
             user_id: The user identifier (required for security).
             chat_id: The chat identifier (required for isolation).
             question: The question to answer.
-            top_k: Maximum number of retrieval results (default: 10).
+            top_k: Maximum number of retrieval results.
             doc_ids: Optional list of document IDs to filter results.
 
         Returns:
@@ -744,7 +787,7 @@ class UserIsolatedRAG:
 
         if not results:
             logger.info(
-                '[UserRAG-3] No results found, returning empty retrieval ' 'result',
+                '[UserRAG-3] No results found; returning empty result',
             )
             return AnswerResponse(
                 answer='',
@@ -766,9 +809,13 @@ class UserIsolatedRAG:
         included = 0
 
         for i, result in enumerate(results, 1):
-            # Build context WITHOUT inline source references to prevent LLM from including them in answers
-            # Only include document number and filename, NOT the source_ref (para20, etc.)
-            part = f"[Document {i}] {result['source']}\n" f"{result['text']}\n"
+            # Build context without inline source references to prevent the
+            # LLM from including them in answers.
+            # Only include document number and filename, not `source_ref`.
+            part = (
+                f"[Document {i}] {result['source']}\n"
+                f"{result['text']}\n"
+            )
             part_len = len(part)
             if running_len + part_len > max_chars:
                 logger.info(
@@ -814,13 +861,13 @@ class UserIsolatedRAG:
     def list_user_documents(
         self,
         user_id: str,
-        chat_id: str | None = None,
+        chat_id: str,
     ) -> list[DocumentRecord]:
         """List all documents registered for a specific user and chat.
 
         Args:
             user_id: The user identifier.
-            chat_id: Optional chat identifier.
+            chat_id: Required chat identifier.
 
         Returns:
             A list of document records with metadata for the user.
@@ -828,7 +875,8 @@ class UserIsolatedRAG:
         """
         if not chat_id:
             logger.error(
-                '[UserRAG] list_user_documents requires chat_id (no fallbacks)',
+                '[UserRAG] list_user_documents requires chat_id '
+                '(no fallbacks)',
             )
             return []
 
@@ -837,7 +885,12 @@ class UserIsolatedRAG:
             return []
         return list(self._user_documents[index_key].values())
 
-    def remove_user_document(self, user_id: str, chat_id: str, doc_id: str) -> bool:
+    def remove_user_document(
+        self,
+        user_id: str,
+        chat_id: str,
+        doc_id: str,
+    ) -> bool:
         """Remove a document from the user+chat's registry and vector index.
 
         Args:
@@ -864,7 +917,8 @@ class UserIsolatedRAG:
 
             # Find chunk IDs that match the filename
             chunk_ids_to_delete = []
-            for chunk_id, meta in zip(results['ids'], results['metadatas']):
+            metadatas = results.get('metadatas') or []
+            for chunk_id, meta in zip(results['ids'], metadatas):
                 if meta and meta.get('original_name') == doc_id:
                     chunk_ids_to_delete.append(chunk_id)
 
@@ -878,8 +932,8 @@ class UserIsolatedRAG:
             # Delete all matching chunks
             chroma_collection.delete(ids=chunk_ids_to_delete)
             logger.info(
-                f"Removed document {doc_id} for user {user_id} chat {chat_id}: "
-                f"deleted {len(chunk_ids_to_delete)} chunks from ChromaDB",
+                f'Removed {doc_id} for user {user_id} chat {chat_id}: '
+                f'deleted {len(chunk_ids_to_delete)} chunks from ChromaDB',
             )
 
             # Remove from registry if exists
@@ -902,115 +956,82 @@ class UserIsolatedRAG:
             )
             return False
 
-    def clear_user_index(self, user_id: str, chat_id: str | None = None) -> None:
+    def clear_user_index(
+        self,
+        user_id: str,
+        chat_id: str,
+    ) -> None:
         """Clear all indices and documents for a specific user or chat.
 
         Args:
             user_id: The user identifier.
-            chat_id: Optional chat identifier. If provided, only clears
-                that chat's index. If None, clears all chats for the user.
+            chat_id: Required chat identifier.
 
         Note:
             This completely removes all data for the user/chat, including both
             the vector index and document registry.
         """
-        if chat_id:
-            # Clear specific chat
-            index_key = f"{user_id}_{chat_id}"
-            if index_key in self._user_indexes:
-                del self._user_indexes[index_key]
-            if index_key in self._user_documents:
-                del self._user_documents[index_key]
-            logger.info(f"Cleared data for user: {user_id}, chat: {chat_id}")
-        else:
-            # Clear all for user
-            # Note: This assumes keys are formatted as "{user_id}_{chat_id}"
-            # or just "{user_id}" for legacy/global indices
-            keys_to_remove = [
-                k
-                for k in self._user_indexes.keys()
-                if k == user_id or k.startswith(f"{user_id}_")
-            ]
-            for k in keys_to_remove:
-                del self._user_indexes[k]
-
-            keys_to_remove_docs = [
-                k
-                for k in self._user_documents.keys()
-                if k == user_id or k.startswith(f"{user_id}_")
-            ]
-            for k in keys_to_remove_docs:
-                del self._user_documents[k]
-
-            logger.info(f"Cleared all data for user: {user_id}")
+        # Clear specific chat
+        index_key = f"{user_id}_{chat_id}"
+        if index_key in self._user_indexes:
+            del self._user_indexes[index_key]
+        if index_key in self._user_documents:
+            del self._user_documents[index_key]
+        logger.info(f"Cleared data for user: {user_id}, chat: {chat_id}")
 
     def get_status(
         self,
-        user_id: str | None = None,
-        chat_id: str | None = None,
-    ) -> UserStatus | GlobalStatus:
-        """Retrieve status information for a user or the entire system.
+        user_id: str,
+        chat_id: str,
+    ) -> UserStatus:
+        """Retrieve status information for a specific user+chat.
 
         Args:
-            user_id: Optional user identifier. If provided with chat_id,
-                returns status for that specific user+chat combination.
-            chat_id: Optional chat identifier. Used with user_id for
-                specific chat status.
+            user_id: Required user identifier.
+            chat_id: Required chat identifier.
 
         Returns:
-            UserStatus if user_id is provided, GlobalStatus otherwise.
+            UserStatus for that user+chat.
         """
-        if user_id:
-            # Individual user status
-            if chat_id:
-                index_key = f"{user_id}_{chat_id}"
-            else:
-                # Legacy support: show first chat or all user data
-                index_key = user_id
+        if not user_id:
+            logger.error(
+                '[UserRAG] get_status requires user_id (no fallbacks)',
+            )
+            return UserStatus(
+                user_id='',
+                document_count=0,
+                has_index=False,
+                documents=[],
+            )
 
-            doc_count = len(self._user_documents.get(index_key, {}))
-            has_index = index_key in self._user_indexes
-
+        if not chat_id:
+            logger.error(
+                '[UserRAG] get_status requires chat_id (no fallbacks)',
+            )
             return UserStatus(
                 user_id=user_id,
-                document_count=doc_count,
-                has_index=has_index,
-                documents=list(
-                    self._user_documents.get(index_key, {}).keys(),
-                ),
-            )
-        else:
-            # Global system status
-            return GlobalStatus(
-                total_users=len(self._user_indexes),
-                total_documents=sum(
-                    len(docs) for docs in self._user_documents.values()
-                ),
-                users=list(self._user_indexes.keys()),
+                document_count=0,
+                has_index=False,
+                documents=[],
             )
 
+        index_key = f"{user_id}_{chat_id}"
+        doc_count = len(self._user_documents.get(index_key, {}))
+        has_index = index_key in self._user_indexes
 
-# Global singleton instance (optional, can also create new instances each time)
+        return UserStatus(
+            user_id=user_id,
+            document_count=doc_count,
+            has_index=has_index,
+            documents=list(self._user_documents.get(index_key, {}).keys()),
+        )
+
+
 _user_rag_instance: UserIsolatedRAG | None = None
 
 
 def get_user_isolated_rag() -> UserIsolatedRAG:
-    """Retrieve the global User-Isolated RAG singleton instance.
-
-    Returns:
-        The global UserIsolatedRAG instance, creating it if necessary.
-
-    Note:
-        This implements a lazy singleton pattern. The instance is created
-        on first access and reused for subsequent calls.
-    """
     global _user_rag_instance
     if _user_rag_instance is None:
         _user_rag_instance = UserIsolatedRAG()
     return _user_rag_instance
-
-
-__all__ = [
-    'UserIsolatedRAG',
-    'get_user_isolated_rag',
-]

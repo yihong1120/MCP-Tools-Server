@@ -41,21 +41,3 @@ def normalize_file_list(file_names: list[str] | None) -> list[str] | None:
         if base_name:
             normalised.append(base_name)
     return normalised
-
-
-def basename(filepath: str) -> str:
-    """Extract filename component from a file path.
-
-    Args:
-        filepath: Full or partial file path.
-
-    Returns:
-        Filename without directory components.
-
-    Example:
-        >>> basename("/path/to/file.docx")
-        'file.docx'
-        >>> basename("file.docx")
-        'file.docx'
-    """
-    return Path(filepath).name

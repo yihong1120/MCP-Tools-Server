@@ -1,55 +1,62 @@
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
+from typing import cast
 
 from fastmcp import FastMCP
 
-from schemas.rag import (
-    AddCrawlResult,
-    AddDirectoryResult,
-    AddDocumentResult,
-    AddURLResult,
-    DocumentListResult,
-    RAGAnswer,
-    RebuildIndexResult,
-    RegistryExport,
-    RegistryImport,
-    RemoveDocumentResult,
-    SearchResult,
-    StatusInfo,
-)
+from schemas.output.rag import AddCrawlResult
+from schemas.output.rag import AddDirectoryResult
+from schemas.output.rag import AddDocumentResult
+from schemas.output.rag import AddURLResult
+from schemas.output.rag import DocumentListResult
+from schemas.output.rag import RAGAnswer
+from schemas.output.rag import RebuildIndexResult
+from schemas.output.rag import RemoveDocumentResult
+from schemas.output.rag import SearchResult
+from schemas.output.rag import StatusInfo
 from tools.news.api import news_search
-from tools.rag.documents import (
-    add_directory,
-    add_document,
-    list_documents,
-    rag_status,
-    rebuild_index,
-    remove_document,
-)
-from tools.rag.registry import export_registry_for_user, import_registry_for_user
-from tools.rag.search import doc_search, rag_answer
-from tools.rag.web_scraping import add_crawl, add_url
-from tools.stocks.api import stock_quote, stock_quotes
-from tools.time.api import local_time, local_time_by_place
-from tools.weather.api import weather_daily, weather_now
-from tools.web.api import crawl_site, fetch_url, fetch_url_readable, web_search
+from tools.rag.documents import add_directory
+from tools.rag.documents import add_document
+from tools.rag.documents import list_documents
+from tools.rag.documents import rag_status
+from tools.rag.documents import rebuild_index
+from tools.rag.documents import remove_document
+from tools.rag.search import doc_search
+from tools.rag.search import rag_answer
+from tools.rag.web_scraping import add_crawl
+from tools.rag.web_scraping import add_url
+from tools.stocks.api import stock_quote
+from tools.stocks.api import stock_quotes
+from tools.time.api import local_time
+from tools.time.api import local_time_by_place
+from tools.weather.api import weather_daily
+from tools.weather.api import weather_now
+from tools.web.api import crawl_site
+from tools.web.api import fetch_url
+from tools.web.api import fetch_url_readable
+from tools.web.api import web_search
 
 app: FastMCP = FastMCP()
 
 
 @app.tool()
-def web_search_tool(query: str, region: str, max_results: int = 5) -> dict[str, object]:
+def web_search_tool(
+    query: str,
+    max_results: int,
+) -> dict[str, object]:
     """Search the web and return the top N results.
 
     Always returns unified ``sources`` list so downstream agents can
     extract citations uniformly.
     """
     try:
-        result = web_search(query=query, max_results=max_results, region=region)
+        result = web_search(
+            query=query,
+            max_results=max_results,
+        )
         return {
             'query': result.get('query', query),
-            'region': result.get('region', region),
             'results': result.get('results', []),
             'sources': result.get('sources', []),
             'error': result.get('error'),
@@ -57,7 +64,6 @@ def web_search_tool(query: str, region: str, max_results: int = 5) -> dict[str, 
     except Exception as e:
         return {
             'query': query,
-            'region': region,
             'results': [],
             'sources': [],
             'error': str(e),
@@ -67,15 +73,16 @@ def web_search_tool(query: str, region: str, max_results: int = 5) -> dict[str, 
 @app.tool()
 def news_search_tool(
     query: str,
-    region: str,
-    max_results: int = 5,
+    max_results: int,
 ) -> dict[str, object]:
     """Search for news articles using DuckDuckGo News."""
     try:
-        result = news_search(query=query, max_results=max_results, region=region)
+        result = news_search(
+            query=query,
+            max_results=max_results,
+        )
         return {
             'query': result.get('query', query),
-            'region': result.get('region', region),
             'results': result.get('results', []),
             'sources': result.get('sources', []),
             'error': result.get('error'),
@@ -83,7 +90,6 @@ def news_search_tool(
     except Exception as e:
         return {
             'query': query,
-            'region': region,
             'results': [],
             'sources': [],
             'error': str(e),
@@ -117,7 +123,10 @@ def fetch_url_tool(url: str, max_length: int = 10_000) -> dict[str, object]:
 
 
 @app.tool()
-def fetch_url_readable_tool(url: str, max_length: int = 20_000) -> dict[str, object]:
+def fetch_url_readable_tool(
+    url: str,
+    max_length: int = 20_000,
+) -> dict[str, object]:
     """Fetch a URL and extract readability-style main content."""
     try:
         page = fetch_url_readable(url, max_length=max_length)
@@ -201,7 +210,11 @@ def crawl_site_tool(
 
 # --- Documents / RAG ---
 @app.tool()
-def docs_add_document(path: str, user_id: str, chat_id: str) -> AddDocumentResult:
+def docs_add_document(
+    path: str,
+    user_id: str,
+    chat_id: str,
+) -> AddDocumentResult:
     return add_document(path, user_id=user_id, chat_id=chat_id)
 
 
@@ -212,7 +225,12 @@ def docs_add_directory(
     chat_id: str,
     recursive: bool = True,
 ) -> AddDirectoryResult:
-    return add_directory(path, recursive=recursive, user_id=user_id, chat_id=chat_id)
+    return add_directory(
+        path,
+        recursive=recursive,
+        user_id=user_id,
+        chat_id=chat_id,
+    )
 
 
 @app.tool()
@@ -221,7 +239,11 @@ def docs_list(user_id: str, chat_id: str) -> DocumentListResult:
 
 
 @app.tool()
-def docs_remove(doc_id: str, user_id: str, chat_id: str) -> RemoveDocumentResult:
+def docs_remove(
+    doc_id: str,
+    user_id: str,
+    chat_id: str,
+) -> RemoveDocumentResult:
     return remove_document(doc_id, user_id=user_id, chat_id=chat_id)
 
 
@@ -231,7 +253,7 @@ def docs_search(
     user_id: str,
     chat_id: str,
     file_names: list[str],
-    k: int = 5,
+    k: int,
 ) -> SearchResult:
     return doc_search(
         query,
@@ -248,7 +270,7 @@ def rag_answer_tool(
     user_id: str,
     chat_id: str,
     file_names: list[str],
-    k: int = 5,
+    k: int,
 ) -> RAGAnswer:
     return rag_answer(
         question,
@@ -289,25 +311,6 @@ def rag_add_crawl(
         user_id=user_id,
         chat_id=chat_id,
     )
-
-
-@app.tool()
-def rag_export_registry(user_id: str, chat_id: str) -> list[dict[str, str]]:
-    result: RegistryExport = export_registry_for_user(user_id, chat_id)
-    return cast(list[dict[str, str]], result.get('registry', []))
-
-
-@app.tool()
-def rag_import_registry(
-    user_id: str,
-    registry: list[dict[str, str]],
-) -> dict[str, object]:
-    result: RegistryImport = import_registry_for_user(user_id, registry)
-    return {
-        'imported': result.get('imported', 0),
-        'user_id': result.get('user_id', user_id),
-        'error': result.get('error'),
-    }
 
 
 @app.tool()

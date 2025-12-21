@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 def resolve_file_names_to_paths(
     file_names: list[str],
     user_id: str,
-    chat_id: str | None = None,
+    chat_id: str,
 ) -> dict[str, str]:
     """Resolve filenames to full paths using filename-only lookup.
 
@@ -31,7 +31,8 @@ def resolve_file_names_to_paths(
     if not file_names or not chat_id:
         if not chat_id:
             logger.warning(
-                '[FileResolver] chat_id is required for filename-only resolution',
+                '[FileResolver] chat_id is required for filename-only '
+                'resolution',
             )
         return {}
 
@@ -44,6 +45,7 @@ def resolve_file_names_to_paths(
             mapping[Path(filename).name] = str(candidate)
 
     logger.info(
-        f"[FileResolver] Resolved {len(mapping)}/{len(file_names)} files (filename-only)",
+        f'[FileResolver] Resolved {len(mapping)}/{len(file_names)} files '
+        f'(filename-only)',
     )
     return mapping

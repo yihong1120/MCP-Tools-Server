@@ -5,20 +5,24 @@ from datetime import datetime
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from core.weather.open_meteo import GEOCODE_URL, geocode, now_in_timezone
-from schemas.time import LocalTimeByPlaceResult, LocalTimeResult
+from core.common.config import Settings
+from core.common.http import http_json
+from core.weather.open_meteo import geocode
+from core.weather.open_meteo import GEOCODE_URL
+from core.weather.open_meteo import now_in_timezone
+from schemas.output.time import LocalTimeByPlaceResult
+from schemas.output.time import LocalTimeResult
 
-WEATHER_DAILY_TZ = (
-    'https://api.open-meteo.com/v1/forecast?'
-    'latitude={lat}&longitude={lon}&'
-    'daily=temperature_2m_max&'
-    'timezone=auto&forecast_days=1'
-)
+S = Settings()
 
 
 def local_time(tz: str) -> LocalTimeResult:
     now = datetime.now(ZoneInfo(tz))
-    return {'timezone': tz, 'iso': now.isoformat(), 'unix': int(now.timestamp())}
+    return {
+        'timezone': tz,
+        'iso': now.isoformat(),
+        'unix': int(now.timestamp()),
+    }
 
 
 def local_time_by_place(place: str) -> LocalTimeByPlaceResult:
@@ -26,14 +30,14 @@ def local_time_by_place(place: str) -> LocalTimeByPlaceResult:
     if not loc:
         raise ValueError(f'Place not found: {place}')
 
-    # Use Open-Meteo forecast endpoint to resolve timezone=auto.
-    from core.weather.open_meteo import (  # local import to keep public surface small
-        _http_json,
-    )
-
     geocode_url = GEOCODE_URL.format(q=urllib.parse.quote_plus(place or ''))
-    tz_url = WEATHER_DAILY_TZ.format(lat=loc['lat'], lon=loc['lon'])
-    data = _http_json(tz_url)
+    tz_url = (
+        f"{S.open_meteo_forecast_base_url}"
+        f"latitude={loc['lat']}&longitude={loc['lon']}&"
+        'daily=temperature_2m_max&'
+        'timezone=auto&forecast_days=1'
+    )
+    data = http_json(tz_url, service='open_meteo')
     if not data:
         raise ValueError('Timezone resolution API returned no data')
 
@@ -51,8 +55,20 @@ def local_time_by_place(place: str) -> LocalTimeByPlaceResult:
             'unix': int(now_local_dt.timestamp()),
         },
         'sources': [
-            {'title': 'Open-Meteo Geocoding API', 'url': geocode_url, 'type': 'web'},
-            {'title': 'Open-Meteo Forecast (daily)', 'url': tz_url, 'type': 'web'},
-            {'title': 'Open-Meteo', 'url': 'https://open-meteo.com/', 'type': 'web'},
+            {
+                'title': 'Open-Meteo Geocoding API',
+                'url': geocode_url,
+                'type': 'web',
+            },
+            {
+                'title': 'Open-Meteo Forecast (daily)',
+                'url': tz_url,
+                'type': 'web',
+            },
+            {
+                'title': 'Open-Meteo',
+                'url': S.open_meteo_home_url,
+                'type': 'web',
+            },
         ],
     }

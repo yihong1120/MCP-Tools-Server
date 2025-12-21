@@ -8,7 +8,6 @@ Design constraints:
 
 Prefer setting MCP_* variables to avoid clashes when embedding.
 """
-
 from __future__ import annotations
 
 import os

@@ -1,24 +1,12 @@
 from __future__ import annotations
 
-import urllib.request
-
 from core.common.config import Settings
-from schemas.stocks import StockQuoteRecord, StockQuoteResult, StockQuotesResult
+from core.common.http import http_text
+from schemas.output.stocks import StockQuoteRecord
+from schemas.output.stocks import StockQuoteResult
+from schemas.output.stocks import StockQuotesResult
 
 S = Settings()
-
-STOOQ_CSV = 'https://stooq.com/q/l/?s={sym}&f=sd2t2ohlcv&h&e=csv'
-
-
-def _http_text(url: str, timeout: int = S.http_timeout_s) -> str | None:
-    req = urllib.request.Request(url, headers={'User-Agent': S.crawl_user_agent})
-    # nosec B310: urllib.request is used with controlled inputs and headers
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = resp.read()
-        charset = resp.headers.get_content_charset()
-        if not charset:
-            raise ValueError('Missing response charset (strict mode)')
-    return data.decode(charset)
 
 
 def _parse_stooq(csv_text: str) -> StockQuoteRecord | None:
@@ -43,15 +31,15 @@ def _parse_stooq(csv_text: str) -> StockQuoteRecord | None:
 
 
 def stock_quote(symbol: str) -> StockQuoteResult:
-    url = STOOQ_CSV.format(sym=symbol.lower())
-    text = _http_text(url)
+    url = S.stooq_csv_url_template.format(sym=symbol.lower())
+    text = http_text(url, service='stooq')
     parsed = _parse_stooq(text) if text else None
     return {
         'symbol': symbol.upper(),
         'quote': parsed,
         'sources': [
             {'title': 'Stooq CSV', 'url': url, 'type': 'web'},
-            {'title': 'Stooq', 'url': 'https://stooq.com/', 'type': 'web'},
+            {'title': 'Stooq', 'url': S.stooq_home_url, 'type': 'web'},
         ],
     }
 
